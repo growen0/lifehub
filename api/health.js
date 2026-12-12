@@ -1,12 +1,13 @@
 // Read-only check that each connected service answers. Reports ok/failed only, never values or secrets.
-// Reachable only through Vercel's own deployment protection (the site is locked to Glen's Vercel account).
-import { send, gfetch, env } from './_lib.js';
+// Glen only.
+import { send, gfetch, env, adminOnly } from './_lib.js';
 
 async function check(fn) {
   try { await fn(); return 'ok' } catch (e) { return 'failed: ' + String(e.message || e).slice(0, 120) }
 }
 
 export default async function handler(req, res) {
+  try { await adminOnly(req) } catch (e) { return send(res, e.status || 401, { error: e.message }) }
   const r = {};
   r.sheet = await check(() => gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(env('SHEET_ID'))}?fields=properties.title`));
   r.calendar = await check(() => gfetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(env('GOOGLE_CALENDAR_ID'))}/events?maxResults=1&timeMin=${new Date().toISOString()}`));

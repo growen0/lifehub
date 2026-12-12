@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Life Hub · Sign in</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2e3c6,#120c0a);--ink:light-dark(#2b190c,#f1e2c4);--mut:light-dark(#7a5a3c,#b9a07e);--line:light-dark(#dcc49c,#33231a);--card:light-dark(#ead5ad,#1d1410);--sun:light-dark(#b4521a,#f0913f);--focus:#5fb3ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif;padding:20px}
+main{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:28px}
+h1{font-size:22px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 6px}
+p{margin:0 0 14px}.s{color:var(--mut);font-size:14px}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+input{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:3px;background:var(--bg);color:var(--ink);margin-bottom:12px}
+button{font:inherit;width:100%;padding:10px;border:1px solid var(--sun);border-radius:3px;background:var(--sun);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--sun);margin-top:8px}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+[hidden]{display:none!important}
+#msg{min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+  <h1>Life Hub</h1>
+  <section id="form">
+    <p class="s">Enter your email. We'll send you a link that signs you in. New here? The same link creates your account.</p>
+    <form id="f">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="name">Your name (first time only)</label>
+      <input id="name" type="text" autocomplete="name">
+      <button id="go">Email me a sign-in link</button>
+    </form>
+  </section>
+  <section id="sent" hidden>
+    <p>Check your email for a link from Life Hub. Open it on this device to finish signing in.</p>
+  </section>
+  <section id="guest" hidden>
+    <p>You're signed in as <b id="who"></b>.</p>
+    <p class="s">Glen will choose what to share with you. You'll see it here once he has.</p>
+    <button class="ghost" id="out">Sign out</button>
+  </section>
+  <p id="msg" class="s" role="status"></p>
+</main>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const $ = id => document.getElementById(id), say = t => $('msg').textContent = t;
+const cfg = await (await fetch('/api/config')).json();
+const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'pkce' } });
+
+async function route(session) {
+  if (!session) return;
+  const r = await fetch('/api/me', { headers: { authorization: 'Bearer ' + session.access_token } });
+  if (!r.ok) { say('Could not confirm your sign-in. Please try again.'); return }
+  const me = await r.json();
+  if (me.admin) { location.replace('/'); return }
+  $('form').hidden = true; $('sent').hidden = true; $('guest').hidden = false; $('who').textContent = me.email;
+}
+
+$('f').addEventListener('submit', async e => {
+  e.preventDefault(); $('go').disabled = true; say('Sending…');
+  const name = $('name').value.trim();
+  const { error } = await sb.auth.signInWithOtp({ email: $('email').value.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + '/signin.html', data: name ? { name } : undefined } });
+  $('go').disabled = false;
+  if (error) { say(error.message); return }
+  say(''); $('form').hidden = true; $('sent').hidden = false;
+});
+$('out').addEventListener('click', async () => { await sb.auth.signOut(); location.reload() });
+
+const { data } = await sb.auth.getSession();
+route(data.session);
+sb.auth.onAuthStateChange((_ev, s) => { if (s) route(s) });
+</script>
+</body>
+</html>
